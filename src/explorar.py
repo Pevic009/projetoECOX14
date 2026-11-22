@@ -1,9 +1,11 @@
-from pathlib import Path
+import logging
 import pandas as pd
 from data_profiling import ProfileReport
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-RELATORIOS = BASE_DIR / "relatorios"
+import config
+
+log = logging.getLogger(__name__)
+RELATORIOS = config.RELATORIOS
 
 def mais_recente(pasta_bronze, padrao):
     """Busca o arquivo CSV mais novo na pasta informada usando a data no nome."""
@@ -27,18 +29,19 @@ def gerar(caminho):
 def main():
     # Lista com as pastas da Bronze e o padrão de arquivo de cada fonte
     fontes = [
-        (BASE_DIR / "dados/bronze/transfermarkt", "transfers_*.csv"),
-        (BASE_DIR / "dados/bronze/brasileirao", "partidas_*.csv")
+        (config.BRONZE_TRANSFERMARKT, config.PADRAO_TRANSFERS),
+        (config.BRONZE_BRASILEIRAO, config.PADRAO_PARTIDAS),
     ]
     
     for pasta, padrao in fontes:
         try:
             caminho = mais_recente(pasta, padrao)
-            print("Perfilando:", caminho.name)
-            print("Salvo em:", gerar(caminho))
-            print("-" * 30)
+            log.info("Perfilando: %s", caminho.name)
+            saida = gerar(caminho)
+            log.info("Relatorio salvo em: %s", saida)
         except FileNotFoundError as e:
-            print(e)
+            log.warning("%s", e)
 
 if __name__ == "__main__":
+    config.configurar_log()
     main()

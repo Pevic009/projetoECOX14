@@ -5,3 +5,4 @@ setuptools<82
 fg-data-profiling
 pyarrow
 numpy
+duckdb

@@ -1,13 +1,16 @@
 from pathlib import Path
 from datetime import date, datetime
+import json
+import logging
 import shutil
 import kagglehub
-import json
 
-# 1. Configurações exclusivas para a segunda fonte
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATASET = "adaoduque/campeonato-brasileiro-de-futebol"
-BRONZE = BASE_DIR / "dados/bronze/brasileirao"
+import config
+
+log = logging.getLogger(__name__)
+
+DATASET = config.DATASET_BRASILEIRAO
+BRONZE = config.BRONZE_BRASILEIRAO
 
 def localizar(pasta):
     # Busca o arquivo principal de partidas. 
@@ -21,12 +24,12 @@ def localizar(pasta):
             raise FileNotFoundError("Nenhum CSV encontrado na pasta baixada")
         arquivo_alvo = arquivos[0]
         
-    print("encontrado:", arquivo_alvo.name)
+    log.info("encontrado: %s", arquivo_alvo.name)
     return arquivo_alvo
 
 def baixar():
     pasta = kagglehub.dataset_download(DATASET)
-    print("baixado em:", pasta)
+    log.info("baixado em: %s", pasta)
     return Path(pasta)
 
 def copiar(origem):
@@ -34,6 +37,7 @@ def copiar(origem):
     hoje = date.today().strftime("%Y%m%d")
     destino = BRONZE / f"partidas_{hoje}.csv"
     shutil.copy(origem, destino)
+    log.info("copiado para: %s", destino)
     return destino
 
 def registrar(origem, destino):
@@ -54,4 +58,5 @@ def main():
     registrar(origem, destino)
 
 if __name__ == "__main__":
+    config.configurar_log()
     main()

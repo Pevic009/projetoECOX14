@@ -73,3 +73,11 @@ O aumento do valor gasto com contratações nos grandes clubes brasileiros garan
 * As duas fontes da camada Prata possuem grãos de eventos distintos e incompatíveis para uma junção direta sem agregação: em partidas.parquet cada linha representa uma partida (cada clube aparece 38 vezes por temporada), enquanto em transfers.parquet cada linha representa uma movimentação individual de jogador (cada clube aparece diversas vezes no mesmo ano).
 * Um cruzamento direto por clube ou por (clube, ano) sem agregação prévia geraria uma relação muitos-para-muitos, multiplicando artificialmente o número de linhas e duplicando placares e valores de transferências.
 * Como resumir os jogos em pontuação e posição na tabela e somar os valores de transferências em gasto anual por clube já produz métricas analíticas prontas para responder à pergunta norteadora, decidiu-se manter as duas tabelas no seu grão original na camada Prata e realizar a agregação e a junção diretamente na camada Ouro (DuckDB e dbt).
+
+## Pipeline e execução
+
+* Caminhos de pastas, padrões de arquivos e parâmetros (recorte de 2018 a 2025 e tetos de validação) ficam centralizados em src/config.py, calculados a partir de RAIZ para não depender de onde o comando é rodado. Nenhum segredo ou credencial entra nesse arquivo.
+* Os prints das etapas foram substituídos por logging, separando rotina (INFO), avisos (WARNING) e falhas (ERROR), com saída na tela e no arquivo pipeline.log (mantido no .gitignore).
+* O arquivo src/pipeline.py é o ponto de entrada único do projeto: declara a ordem das etapas em ETAPAS (ingestao, exploracao, transformacao, carga e modelagem, com as duas últimas ainda como None), registra o erro completo sem falhar em silêncio e permite retomar de uma etapa do meio sem refazer a ingestão.
+* Para rodar o pipeline inteiro: `python src/pipeline.py`
+* Para retomar a partir de uma etapa específica: `python src/pipeline.py transformacao`

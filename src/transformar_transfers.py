@@ -1,15 +1,17 @@
 import json
+import logging
 from datetime import datetime
-from pathlib import Path
 import pandas as pd
 import numpy as np
 
+import config
 import limpeza
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-BRONZE = BASE_DIR / "dados/bronze/transfermarkt"
-PRATA = BASE_DIR / "dados/prata"
-PADRAO = "transfers_*.csv"
+log = logging.getLogger(__name__)
+
+BRONZE = config.BRONZE_TRANSFERMARKT
+PRATA = config.PRATA
+PADRAO = config.PADRAO_TRANSFERS
 
 # Mapeamento por club_id do Transfermarkt -> nome canonico no Brasileirao.
 # Usar club_id evita colisoes com clubes estrangeiros homonimos (ex.: Santos FC da Costa Rica,
@@ -57,7 +59,7 @@ def carregar():
     
     caminho = arquivos[-1]
     df = pd.read_csv(caminho)
-    print("Lido:", caminho.name, df.shape)
+    log.info("Lido: %s %s", caminho.name, df.shape)
     
     return df, caminho
 
@@ -65,10 +67,11 @@ CHAVE_TRANSFERS = ["player_id", "transfer_date", "from_club_id", "to_club_id"]
 
 def conferir_chave(df, chave=CHAVE_TRANSFERS):
     """Verifica e remove duplicatas com base na chave composta da tabela de transferencias."""
-    repetidas = df.duplicated(subset=chave).sum()
-    print(f"Chaves repetidas em {chave}:", repetidas)
+    repetidas = int(df.duplicated(subset=chave).sum())
     if repetidas:
-        print(df[df.duplicated(subset=chave, keep=False)].head())
+        log.warning("Chaves repetidas em %s: %d", chave, repetidas)
+    else:
+        log.info("Chaves repetidas em %s: 0", chave)
     return df.drop_duplicates(subset=chave).copy()
 
 def remover_colunas_inuteis(df):
@@ -79,7 +82,7 @@ def remover_colunas_inuteis(df):
     
     return df
 
-def filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2025):
+def filtrar_e_formatar_datas(df, ano_minimo=config.ANO_MINIMO, ano_maximo=config.ANO_MAXIMO):
     """Garante o tipo datetime para datas, cria atributo de ano civil e filtra registros fora da janela."""
     df["transfer_date"] = pd.to_datetime(df["transfer_date"], errors="coerce")
     
@@ -90,8 +93,8 @@ def filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2025):
     valido = (df["transfer_year"] >= ano_minimo) & (df["transfer_year"] <= ano_maximo)
     df_filtrado = df[valido].copy()
 
-    removidos = (~valido).sum()
-    print(f"Registros fora da faixa {ano_minimo}-{ano_maximo} removidos:", removidos)
+    removidos = int((~valido).sum())
+    log.info("Registros fora da faixa %d-%d removidos: %d", ano_minimo, ano_maximo, removidos)
     
     return df_filtrado
 
@@ -135,11 +138,11 @@ def tratar_valores_financeiros(df):
     for col in colunas_financeiras:
         df[col + "_num"] = df[col].apply(converter_moeda_texto)
     
-    print(f"Ausentes reais em taxa de transferencia apos conversao: {df['transfer_fee_num'].isna().sum()}")
+    log.info("Ausentes reais em taxa de transferencia apos conversao: %d", df["transfer_fee_num"].isna().sum())
     
     return df
 
-def remover_erros_financeiros(df, teto_mundial=300_000_000.0):
+def remover_erros_financeiros(df, teto_mundial=config.TETO_MUNDIAL_EUR):
     """Remove registros com valores financeiros fisicamente impossíveis (negativos ou irreais)."""
     # A linha é válida se os valores forem nulos (desconhecidos) OU estiverem entre zero e o teto máximo
     valido_fee = df["transfer_fee_num"].isna() | df["transfer_fee_num"].between(0.0, teto_mundial)
@@ -148,8 +151,11 @@ def remover_erros_financeiros(df, teto_mundial=300_000_000.0):
     
     df_filtrado = df[valido].copy()
     
-    removidos = (~valido).sum()
-    print(f"Erros financeiros comprovados removidos (fora da faixa 0 - {teto_mundial}):", removidos)
+    removidos = int((~valido).sum())
+    if removidos:
+        log.warning("Erros financeiros comprovados removidos (fora da faixa 0 - %.1f): %d", teto_mundial, removidos)
+    else:
+        log.info("Erros financeiros comprovados removidos (fora da faixa 0 - %.1f): 0", teto_mundial)
     
     return df_filtrado
 
@@ -159,7 +165,7 @@ def salvar(df):
     destino = PRATA / "transfers.parquet"
     df.to_parquet(destino, index=False)
     
-    print("Salvo em:", destino, df.shape)
+    log.info("Salvo em: %s %s", destino, df.shape)
     return destino
 
 def registrar(origem, destino, antes, depois, decisoes):
@@ -184,7 +190,7 @@ def main():
     
     df = limpeza.tirar_espacos(df)
     df = remover_colunas_inuteis(df)
-    df = filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2025)
+    df = filtrar_e_formatar_datas(df, ano_minimo=config.ANO_MINIMO, ano_maximo=config.ANO_MAXIMO)
     df = conferir_chave(df)
     df = padronizar_nomes_clubes(df)
     df = tratar_valores_financeiros(df)
@@ -204,4 +210,5 @@ def main():
     ])
 
 if __name__ == "__main__":
+    config.configurar_log()
     main()

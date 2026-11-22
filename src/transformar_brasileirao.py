@@ -1,14 +1,16 @@
 import json
+import logging
 from datetime import datetime
-from pathlib import Path
 import pandas as pd
 
+import config
 import limpeza
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-BRONZE = BASE_DIR / "dados/bronze/brasileirao"
-PRATA = BASE_DIR / "dados/prata"
-PADRAO = "partidas_*.csv"
+log = logging.getLogger(__name__)
+
+BRONZE = config.BRONZE_BRASILEIRAO
+PRATA = config.PRATA
+PADRAO = config.PADRAO_PARTIDAS
 
 MAPA_CLUBES_BR = {
     "america-mg": "america-mg",
@@ -52,16 +54,17 @@ def carregar():
     
     caminho = arquivos[-1]
     df = pd.read_csv(caminho)
-    print("Lido:", caminho.name, df.shape)
+    log.info("Lido: %s %s", caminho.name, df.shape)
     
     return df, caminho
 
 def conferir_chave(df, chave="ID"):
     """Verifica e remove duplicatas com base na chave primaria da tabela de partidas."""
     repetidas = df[chave].duplicated().sum()
-    print(f"Chaves repetidas em {chave}:", repetidas)
     if repetidas:
-        print(df[df[chave].duplicated(keep=False)].head())
+        log.warning("Chaves repetidas em %s: %d", chave, repetidas)
+    else:
+        log.info("Chaves repetidas em %s: 0", chave)
     return df.drop_duplicates(subset=chave).copy()
 
 def remover_colunas_inuteis(df):
@@ -76,7 +79,7 @@ def remover_colunas_inuteis(df):
     
     return df
 
-def filtrar_e_formatar_datas(df, ano_minimo=2018):
+def filtrar_e_formatar_datas(df, ano_minimo=config.ANO_MINIMO):
     """Garante o tipo datetime para datas, cria atributo de edicao do campeonato e filtra registros antigos."""
     df["data"] = pd.to_datetime(df["data"], format="%d/%m/%Y", errors="coerce")
     
@@ -90,7 +93,7 @@ def filtrar_e_formatar_datas(df, ano_minimo=2018):
     valido = df["ano_campeonato"] >= ano_minimo
     df_filtrado = df[valido].copy()
     
-    print(f"Registros anteriores a {ano_minimo} removidos:", (~valido).sum())
+    log.info("Registros anteriores a %d removidos: %d", ano_minimo, (~valido).sum())
     
     return df_filtrado
 
@@ -117,7 +120,7 @@ def tipar_placares(df):
         
     return df
 
-def remover_erros_placares(df, teto_gols=15):
+def remover_erros_placares(df, teto_gols=config.TETO_GOLS):
     """Remove registros com placares impossíveis (negativos ou absurdamente altos)."""
     # Um placar é válido se for nulo (partida não realizada/sem dado) OU se estiver entre 0 e o teto máximo
     valido_mandante = df["mandante_Placar"].isna() | df["mandante_Placar"].between(0, teto_gols)
@@ -127,8 +130,11 @@ def remover_erros_placares(df, teto_gols=15):
     valido = valido_mandante & valido_visitante
     df_filtrado = df[valido].copy()
     
-    removidos = (~valido).sum()
-    print(f"Erros comprovados de placar removidos (fora da faixa 0 - {teto_gols}):", removidos)
+    removidos = int((~valido).sum())
+    if removidos:
+        log.warning("Erros comprovados de placar removidos (fora da faixa 0 - %d): %d", teto_gols, removidos)
+    else:
+        log.info("Erros comprovados de placar removidos (fora da faixa 0 - %d): 0", teto_gols)
     
     return df_filtrado
 
@@ -138,7 +144,7 @@ def salvar(df):
     destino = PRATA / "partidas.parquet"
     df.to_parquet(destino, index=False)
     
-    print("Salvo em:", destino, df.shape)
+    log.info("Salvo em: %s %s", destino, df.shape)
     return destino
 
 def registrar(origem, destino, antes, depois, decisoes):
@@ -164,7 +170,7 @@ def main():
     df = limpeza.tirar_espacos(df)
     df = conferir_chave(df, chave="ID")
     df = remover_colunas_inuteis(df)
-    df = filtrar_e_formatar_datas(df, ano_minimo=2018)
+    df = filtrar_e_formatar_datas(df, ano_minimo=config.ANO_MINIMO)
     df = padronizar_nomes_clubes(df)
     df = tipar_placares(df)
     df = remover_erros_placares(df)
@@ -183,4 +189,5 @@ def main():
     ])
 
 if __name__ == "__main__":
+    config.configurar_log()
     main()

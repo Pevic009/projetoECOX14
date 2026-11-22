@@ -17,6 +17,7 @@ dados/prata/*
 !dados/prata/proveniencia.jsonl
 dados/ouro/*
 relatorios/
+pipeline.log
 SlidesAntesProjeto/
 SlidesNovosProjeto/
 
