@@ -5,8 +5,9 @@ import pandas as pd
 
 import limpeza
 
-BRONZE = Path("dados/bronze/brasileirao")
-PRATA = Path("dados/prata")
+BASE_DIR = Path(__file__).resolve().parent.parent
+BRONZE = BASE_DIR / "dados/bronze/brasileirao"
+PRATA = BASE_DIR / "dados/prata"
 PADRAO = "partidas_*.csv"
 
 MAPA_CLUBES_BR = {
@@ -55,6 +56,14 @@ def carregar():
     
     return df, caminho
 
+def conferir_chave(df, chave="ID"):
+    """Verifica e remove duplicatas com base na chave primaria da tabela de partidas."""
+    repetidas = df[chave].duplicated().sum()
+    print(f"Chaves repetidas em {chave}:", repetidas)
+    if repetidas:
+        print(df[df[chave].duplicated(keep=False)].head())
+    return df.drop_duplicates(subset=chave).copy()
+
 def remover_colunas_inuteis(df):
     """Descarta colunas com alta incidencia de nulos ou sem utilidade."""
     # Omissao de variaveis com mais de 50% de nulos e variaveis granulares de tempo/local
@@ -68,11 +77,14 @@ def remover_colunas_inuteis(df):
     return df
 
 def filtrar_e_formatar_datas(df, ano_minimo=2018):
-    """Garante o tipo datetime para datas, cria atributo de ano e filtra registros antigos."""
-    df["data"] = pd.to_datetime(df["data"], errors="coerce")
+    """Garante o tipo datetime para datas, cria atributo de edicao do campeonato e filtra registros antigos."""
+    df["data"] = pd.to_datetime(df["data"], format="%d/%m/%Y", errors="coerce")
     
-    # Criacao de atributo derivado para alinhamento com a base financeira
+    # Criacao de atributo derivado para alinhamento com a base financeira.
+    # Partidas disputadas entre jan-fev/2021 pertencem a reta final do Brasileirao 2020 (adiado pela pandemia).
     df["ano_campeonato"] = df["data"].dt.year.astype("Int64")
+    eh_final_2020 = df["data"].between("2021-01-01", "2021-02-28")
+    df.loc[eh_final_2020, "ano_campeonato"] = 2020
     
     # Aplicacao do filtro de dominio temporal
     valido = df["ano_campeonato"] >= ano_minimo
@@ -92,6 +104,7 @@ def padronizar_nomes_clubes(df):
 
     df["vencedor_padrao"] = limpeza.chave_texto(df["vencedor"])
     df["vencedor_padrao"] = limpeza.aplicar_mapa(df["vencedor_padrao"], MAPA_CLUBES_BR)
+    df["vencedor_padrao"] = df["vencedor_padrao"].replace("-", "empate")
     
     return df
 
@@ -149,6 +162,7 @@ def main():
     antes = len(df)
     
     df = limpeza.tirar_espacos(df)
+    df = conferir_chave(df, chave="ID")
     df = remover_colunas_inuteis(df)
     df = filtrar_e_formatar_datas(df, ano_minimo=2018)
     df = padronizar_nomes_clubes(df)
@@ -160,10 +174,11 @@ def main():
     # Documentacao de metadados das alteracoes estruturais
     registrar(origem, destino, antes, len(df), [
         "espacos vazios removidos das extremidades das strings",
+        "conferencia de unicidade da chave primaria ID",
         "remocao de dados taticos nulos e informacoes de hora/arena",
-        "criacao de ano_campeonato e exclusao de jogos anteriores a 2018",
+        "criacao de ano_campeonato (ajustando jogos de jan-fev/2021 para a edicao de 2020) e exclusao de jogos anteriores a 2018",
         "padronizacao lowercase sem acentos em nomes de clubes para futura juncao",
-        "garantia de integridade numerica (Int64) nas colunas de placar"
+        "garantia de integridade numerica (Int64) nas colunas de placar",
         "remocao de erros comprovados nos placares (valores negativos ou acima de 15 gols)"
     ])
 

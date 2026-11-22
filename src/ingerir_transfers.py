@@ -4,8 +4,9 @@ import shutil
 import kagglehub
 import json
 
+BASE_DIR = Path(__file__).resolve().parent.parent
 DATASET = "davidcariboo/player-scores"
-BRONZE = Path("dados/bronze/transfermarkt")
+BRONZE = BASE_DIR / "dados/bronze/transfermarkt"
 
 def localizar(pasta):
     arquivo_alvo = pasta / "transfers.csv"

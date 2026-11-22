@@ -5,8 +5,9 @@ import kagglehub
 import json
 
 # 1. Configurações exclusivas para a segunda fonte
+BASE_DIR = Path(__file__).resolve().parent.parent
 DATASET = "adaoduque/campeonato-brasileiro-de-futebol"
-BRONZE = Path("dados/bronze/brasileirao")
+BRONZE = BASE_DIR / "dados/bronze/brasileirao"
 
 def localizar(pasta):
     # Busca o arquivo principal de partidas. 

@@ -6,46 +6,47 @@ import numpy as np
 
 import limpeza
 
-BRONZE = Path("dados/bronze/transfermarkt")
-PRATA = Path("dados/prata")
+BASE_DIR = Path(__file__).resolve().parent.parent
+BRONZE = BASE_DIR / "dados/bronze/transfermarkt"
+PRATA = BASE_DIR / "dados/prata"
 PADRAO = "transfers_*.csv"
 
-MAPA_CLUBES_TM = {
-    "america-mg": "america-mg",
-    "athletico-pr": "athletico-pr",
-    "atl. parana": "athletico-pr",
-    "atletico-go": "atletico-go",
-    "atletico-mg": "atletico-mg",
-    "avai fc": "avai",
-    "botafogo": "botafogo-rj",
-    "botafogo fr": "botafogo-rj",
-    "bragantino": "bragantino",
-    "ceara sc": "ceara",
-    "chapecoense": "chapecoense",
-    "corinthians": "corinthians",
-    "coritiba fc": "coritiba",
-    "criciuma": "criciuma",
-    "cruzeiro": "cruzeiro",
-    "csa": "csa",
-    "cuiaba-mt": "cuiaba",
-    "ec bahia": "bahia",
-    "ec vitoria": "vitoria",
-    "flamengo": "flamengo",
-    "fluminense": "fluminense",
-    "fortaleza": "fortaleza",
-    "goias": "goias",
-    "gremio": "gremio",
-    "internacional": "internacional",
-    "juventude": "juventude",
-    "mirassol-sp": "mirassol",
-    "palmeiras": "palmeiras",
-    "parana": "parana",
-    "rb bragantino": "bragantino",
-    "santos": "santos",
-    "santos fc": "santos",
-    "sao paulo": "sao paulo",
-    "sport recife": "sport",
-    "vasco da gama": "vasco"
+# Mapeamento por club_id do Transfermarkt -> nome canonico no Brasileirao.
+# Usar club_id evita colisoes com clubes estrangeiros homonimos (ex.: Santos FC da Costa Rica,
+# Atl. Parana da Argentina, Vasco da Gama de Portugal, FK Internacional da Servia) e captura
+# automaticamente mudancas de nome do mesmo clube (ex.: Atletico-PR / Athletico-PR, Bragantino / RB Bragantino).
+MAPA_CLUBES_TM_ID = {
+    2863: "america-mg",
+    679: "athletico-pr",
+    15172: "atletico-go",
+    330: "atletico-mg",
+    2035: "avai",
+    10010: "bahia",
+    537: "botafogo-rj",
+    8793: "bragantino",
+    2029: "ceara",
+    17776: "chapecoense",
+    199: "corinthians",
+    776: "coritiba",
+    7178: "criciuma",
+    609: "cruzeiro",
+    18545: "csa",
+    28022: "cuiaba",
+    614: "flamengo",
+    2462: "fluminense",
+    10870: "fortaleza",
+    3197: "goias",
+    210: "gremio",
+    6600: "internacional",
+    10492: "juventude",
+    3876: "mirassol",
+    1023: "palmeiras",
+    309: "parana",
+    221: "santos",
+    585: "sao paulo",
+    8718: "sport",
+    978: "vasco",
+    2125: "vitoria",
 }
 
 def carregar():
@@ -60,6 +61,16 @@ def carregar():
     
     return df, caminho
 
+CHAVE_TRANSFERS = ["player_id", "transfer_date", "from_club_id", "to_club_id"]
+
+def conferir_chave(df, chave=CHAVE_TRANSFERS):
+    """Verifica e remove duplicatas com base na chave composta da tabela de transferencias."""
+    repetidas = df.duplicated(subset=chave).sum()
+    print(f"Chaves repetidas em {chave}:", repetidas)
+    if repetidas:
+        print(df[df.duplicated(subset=chave, keep=False)].head())
+    return df.drop_duplicates(subset=chave).copy()
+
 def remover_colunas_inuteis(df):
     """Remove a coluna de temporada europeia."""
     # Lista de colunas descartáveis
@@ -68,8 +79,8 @@ def remover_colunas_inuteis(df):
     
     return df
 
-def filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2026):
-    """Garante o tipo datetime para datas, cria atributo de ano civil e filtra registros antigos."""
+def filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2025):
+    """Garante o tipo datetime para datas, cria atributo de ano civil e filtra registros fora da janela."""
     df["transfer_date"] = pd.to_datetime(df["transfer_date"], errors="coerce")
     
     # Criacao de atributo derivado: ano civil da transferencia
@@ -85,12 +96,9 @@ def filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2026):
     return df_filtrado
 
 def padronizar_nomes_clubes(df):
-    """Aplica o modulo de limpeza generico nas chaves de juncao de texto."""
-    df["to_club_name_padrao"] = limpeza.chave_texto(df["to_club_name"])
-    df["to_club_name_padrao"] = limpeza.aplicar_mapa(df["to_club_name_padrao"], MAPA_CLUBES_TM)
-
-    df["from_club_name_padrao"] = limpeza.chave_texto(df["from_club_name"])
-    df["from_club_name_padrao"] = limpeza.aplicar_mapa(df["from_club_name_padrao"], MAPA_CLUBES_TM)
+    """Mapeia os clubes brasileiros da Serie A por club_id para o nome canonico do Brasileirao."""
+    df["to_club_name_padrao"] = df["to_club_id"].map(MAPA_CLUBES_TM_ID)
+    df["from_club_name_padrao"] = df["from_club_id"].map(MAPA_CLUBES_TM_ID)
 
     return df
 
@@ -99,10 +107,11 @@ def converter_moeda_texto(valor):
     if pd.isna(valor):
         return np.nan
         
-    valor_str = str(valor).lower()
+    valor_str = str(valor).strip().lower()
     
     # Regra de negocio: termos que indicam ausencia de custo direto de transferencia
-    if any(palavra in valor_str for palavra in ["free", "loan", "-", "?", "draft"]):
+    # Checamos "-" e "?" por igualdade exata para nao mascarar valores numericos negativos (ex.: "-500000")
+    if valor_str in {"-", "?"} or any(palavra in valor_str for palavra in ["free", "loan", "draft"]):
         return 0.0
         
     # Remocao de caracteres de moeda
@@ -132,8 +141,10 @@ def tratar_valores_financeiros(df):
 
 def remover_erros_financeiros(df, teto_mundial=300_000_000.0):
     """Remove registros com valores financeiros fisicamente impossíveis (negativos ou irreais)."""
-    # A linha é válida se o valor for nulo (desconhecido) OU se estiver entre zero e o teto máximo
-    valido = df["transfer_fee_num"].isna() | df["transfer_fee_num"].between(0.0, teto_mundial)
+    # A linha é válida se os valores forem nulos (desconhecidos) OU estiverem entre zero e o teto máximo
+    valido_fee = df["transfer_fee_num"].isna() | df["transfer_fee_num"].between(0.0, teto_mundial)
+    valido_mv = df["market_value_in_eur_num"].isna() | df["market_value_in_eur_num"].between(0.0, teto_mundial)
+    valido = valido_fee & valido_mv
     
     df_filtrado = df[valido].copy()
     
@@ -173,7 +184,8 @@ def main():
     
     df = limpeza.tirar_espacos(df)
     df = remover_colunas_inuteis(df)
-    df = filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2026)
+    df = filtrar_e_formatar_datas(df, ano_minimo=2018, ano_maximo=2025)
+    df = conferir_chave(df)
     df = padronizar_nomes_clubes(df)
     df = tratar_valores_financeiros(df)
     df = remover_erros_financeiros(df)
@@ -184,9 +196,10 @@ def main():
     registrar(origem, destino, antes, len(df), [
         "espacos vazios removidos das extremidades das strings",
         "coluna transfer_season europeia descartada",
-        "criacao de transfer_year e exclusao de registros anteriores a 2018",
-        "padronizacao lowercase sem acentos em nomes de clubes para futura juncao",
-        "extracao de valores financeiros de texto para float64 (cost-free tipado como 0.0)"
+        "criacao de transfer_year e recorte temporal para 2018-2025 (alinhado ao Brasileirao e sem datas futuras de 2026)",
+        "conferencia de unicidade da chave composta (player_id, transfer_date, from_club_id, to_club_id)",
+        "padronizacao de clubes brasileiros por club_id para evitar colisoes com homonimos estrangeiros",
+        "extracao de valores financeiros de texto para float64 (cost-free tipado como 0.0)",
         "remocao de erros financeiros comprovados (valores negativos ou acima do teto mundial)"
     ])
 

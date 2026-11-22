@@ -2,7 +2,8 @@ from pathlib import Path
 import pandas as pd
 from data_profiling import ProfileReport
 
-RELATORIOS = Path("relatorios")
+BASE_DIR = Path(__file__).resolve().parent.parent
+RELATORIOS = BASE_DIR / "relatorios"
 
 def mais_recente(pasta_bronze, padrao):
     """Busca o arquivo CSV mais novo na pasta informada usando a data no nome."""
@@ -26,8 +27,8 @@ def gerar(caminho):
 def main():
     # Lista com as pastas da Bronze e o padrão de arquivo de cada fonte
     fontes = [
-        (Path("dados/bronze/transfermarkt"), "transfers_*.csv"),
-        (Path("dados/bronze/brasileirao"), "partidas_*.csv")
+        (BASE_DIR / "dados/bronze/transfermarkt", "transfers_*.csv"),
+        (BASE_DIR / "dados/bronze/brasileirao", "partidas_*.csv")
     ]
     
     for pasta, padrao in fontes:

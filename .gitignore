@@ -7,10 +7,18 @@
 # Dados: ficam apenas na sua maquina, nunca no GitHub.
 # O codigo do projeto reconstroi estes arquivos.
 dados/bronze/*
-!dados/bronze/banco_mundial/proveniencia.json
+!dados/bronze/brasileirao/
+dados/bronze/brasileirao/*
+!dados/bronze/brasileirao/proveniencia.jsonl
+!dados/bronze/transfermarkt/
+dados/bronze/transfermarkt/*
+!dados/bronze/transfermarkt/proveniencia.jsonl
 dados/prata/*
+!dados/prata/proveniencia.jsonl
 dados/ouro/*
 relatorios/
+SlidesAntesProjeto/
+SlidesNovosProjeto/
 
 # Excecao: mantem as pastas visiveis no GitHub, mesmo vazias.
 !dados/**/.gitkeep
@@ -30,5 +38,3 @@ venv/
 # Credenciais: nunca versione senhas ou chaves de acesso
 .env
 kaggle.json
-
-!dados/prata/proveniencia.json

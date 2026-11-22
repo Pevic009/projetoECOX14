@@ -1,4 +1,3 @@
-import unicodedata
 import pandas as pd
 
 def tirar_espacos(df):
