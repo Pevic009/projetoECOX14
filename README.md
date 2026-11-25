@@ -78,6 +78,43 @@ O aumento do valor gasto com contratações nos grandes clubes brasileiros garan
 
 * Caminhos de pastas, padrões de arquivos e parâmetros (recorte de 2018 a 2025 e tetos de validação) ficam centralizados em src/config.py, calculados a partir de RAIZ para não depender de onde o comando é rodado. Nenhum segredo ou credencial entra nesse arquivo.
 * Os prints das etapas foram substituídos por logging, separando rotina (INFO), avisos (WARNING) e falhas (ERROR), com saída na tela e no arquivo pipeline.log (mantido no .gitignore).
-* O arquivo src/pipeline.py é o ponto de entrada único do projeto: declara a ordem das etapas em ETAPAS (ingestao, exploracao, transformacao, carga e modelagem, com as duas últimas ainda como None), registra o erro completo sem falhar em silêncio e permite retomar de uma etapa do meio sem refazer a ingestão.
+* O arquivo src/pipeline.py é o ponto de entrada único do projeto: declara a ordem das etapas em ETAPAS (ingestao, exploracao, transformacao, carga e modelagem, com a última ainda como None), registra o erro completo sem falhar em silêncio e permite retomar de uma etapa do meio sem refazer a ingestão.
 * Para rodar o pipeline inteiro: `python src/pipeline.py`
-* Para retomar a partir de uma etapa específica: `python src/pipeline.py transformacao`
+* Para retomar a partir de uma etapa específica: `python src/pipeline.py carga`
+
+## Modelagem e Camada Ouro (DuckDB)
+
+* Os arquivos Parquet da camada Prata são carregados em dados/ouro/projeto.duckdb no esquema prata (prata.partidas com 3.040 linhas e grão de 1 partida; prata.transfers com 116.827 linhas e grão de 1 transferência).
+* A camada Ouro é construída no esquema ouro em esquema estrela, com as agregações separadas por fonte (src/ouro_brasileirao.py e src/ouro_transfers.py) e integradas em src/carga.py.
+
+### ouro.desempenho_anual (src/ouro_brasileirao.py)
+
+* Grão: 1 clube em 1 edição do Brasileirão (160 linhas, de 2018 a 2025).
+* Desdobra cada partida em visão de mandante e visitante (UNION ALL) e agrupa por (clube_id, ano) para calcular jogos, vitórias, empates, derrotas, pontos, gols marcados/sofridos, saldo e aproveitamento.
+* Ordena os 20 clubes de cada ano pelos critérios oficiais do campeonato para gerar posicao (1 a 20) e zona_tabela (Campeao, G4, Meio e Z4).
+
+### ouro.financas_anuais (src/ouro_transfers.py)
+
+* Grão: 1 clube brasileiro em 1 ano civil (247 linhas, de 2018 a 2025, incluindo anos fora da Série A).
+* Agrupa compras (to_club_name_padrao) e vendas (from_club_name_padrao) separadamente por (clube_id, ano), somando gastos e receitas e contando negociações pagas.
+* Une compras e vendas via FULL OUTER JOIN, preenche nulos com 0 e calcula saldo_transferencias_eur (receita menos gasto).
+
+### ouro.dim_clube (src/carga.py)
+
+* Grão: 1 clube da Série A no período (31 linhas).
+* Reúne os clubes de prata.partidas escolhendo a grafia original mais frequente como nome_clube e traz o transfermarkt_club_id de prata.transfers via LEFT JOIN.
+
+### ouro.fato_desempenho_gastos (src/carga.py)
+
+* Grão: Uma linha de fato_desempenho_gastos é um clube em uma edição do Brasileirão (160 linhas, chave composta clube_id e ano, ligada a dim_clube por clube_id).
+* Faz LEFT JOIN entre ouro.desempenho_anual e ouro.financas_anuais por (clube_id, ano), mantendo apenas os 160 pares da Série A e preenchendo eventuais ausentes financeiros com 0.
+* Calcula os indicadores cruzados custo_por_ponto_eur, part_gasto_liga_pct e ranking_gasto.
+
+### ouro.vw_desempenho_completo (src/carga.py)
+
+* Grão: 1 clube em 1 edição do Brasileirão (160 linhas).
+* View que junta ouro.fato_desempenho_gastos e ouro.dim_clube por clube_id para entrega direta dos indicadores junto ao nome do clube.
+
+### Conferência de integridade
+
+* Validados em src/carga.py: 0 pares (clube_id, ano) repetidos na fato, 0 fatos órfãos sem dim_clube, 0 clubes com jogos diferentes de 38 e 0 clubes/temporadas da Série A sem registro de chegadas no Transfermarkt.

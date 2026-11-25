@@ -6,3 +6,4 @@ fg-data-profiling
 pyarrow
 numpy
 duckdb
+duckdb

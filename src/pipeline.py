@@ -31,11 +31,17 @@ def etapa_transformacao():
     transformar_brasileirao.main()
 
 
+def etapa_carga():
+    import carga
+
+    carga.main()
+
+
 ETAPAS = [
     ("ingestao", etapa_ingestao),
     ("exploracao", etapa_exploracao),
     ("transformacao", etapa_transformacao),
-    ("carga", None),      # Aula 9 (DuckDB)
+    ("carga", etapa_carga),
     ("modelagem", None),  # Aula 10 (dbt)
 ]
 
