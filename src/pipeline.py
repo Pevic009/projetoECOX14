@@ -1,6 +1,8 @@
 """Ponto de entrada unico do pipeline com logging, tratamento de erro e retomada por etapa."""
 
 import logging
+from pathlib import Path
+import subprocess
 import sys
 import time
 
@@ -37,12 +39,27 @@ def etapa_carga():
     carga.main()
 
 
+def etapa_modelagem():
+    dbt_venv = Path(sys.executable).parent / "dbt"
+    comando_dbt = str(dbt_venv) if dbt_venv.exists() else "dbt"
+    subprocess.run(
+        [comando_dbt, "run"],
+        cwd=config.RAIZ / "ecox14",
+        check=True,
+    )
+    subprocess.run(
+        [comando_dbt, "test"],
+        cwd=config.RAIZ / "ecox14",
+        check=True,
+    )
+
+
 ETAPAS = [
     ("ingestao", etapa_ingestao),
     ("exploracao", etapa_exploracao),
     ("transformacao", etapa_transformacao),
     ("carga", etapa_carga),
-    ("modelagem", None),  # Aula 10 (dbt)
+    ("modelagem", etapa_modelagem),
 ]
 
 

@@ -1,0 +1,177 @@
+version: 2
+
+models:
+  - name: dim_clube
+    description: Dimensao com o cadastro dos 31 clubes que disputaram a Serie A do Brasileirao entre 2018 e 2025.
+    columns:
+      - name: clube_id
+        description: Identificador padronizado do clube (minusculo e sem acentos), usado como chave de juncao.
+        data_tests:
+          - unique
+          - not_null
+      - name: nome_clube
+        description: Nome de exibicao do clube na grafia original mais frequente da base do Brasileirao.
+        data_tests:
+          - not_null
+      - name: transfermarkt_club_id
+        description: Identificador numerico oficial do clube no Transfermarkt.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: desempenho_anual
+    description: Agregacao anual das partidas do Brasileirao (2018 a 2025), com 1 linha por clube e edicao.
+    columns:
+      - name: clube_id
+        description: Identificador padronizado do clube.
+        data_tests:
+          - not_null
+      - name: ano
+        description: Edicao do Campeonato Brasileiro (2018 a 2025).
+        data_tests:
+          - not_null
+      - name: posicao
+        description: Posicao final do clube na tabela (1 a 20), calculada pelos criterios oficiais de desempate.
+      - name: zona_tabela
+        description: Faixa de classificacao na tabela (Campeao, G4, Meio ou Z4).
+      - name: jogos
+        description: Numero total de partidas disputadas pelo clube na edicao (38 jogos).
+      - name: pontos
+        description: Pontuacao final do clube na temporada (3 por vitoria e 1 por empate).
+      - name: vitorias
+        description: Total de vitorias do clube na edicao.
+      - name: empates
+        description: Total de empates do clube na edicao.
+      - name: derrotas
+        description: Total de derrotas do clube na edicao.
+      - name: gols_pro
+        description: Total de gols marcados pelo clube na edicao.
+      - name: gols_contra
+        description: Total de gols sofridos pelo clube na edicao.
+      - name: saldo_gols
+        description: Diferenca entre gols marcados e gols sofridos na edicao.
+      - name: aproveitamento_pct
+        description: Percentual de pontos conquistados em relacao ao total disputado (114 pontos possiveis).
+
+  - name: financas_anuais
+    description: Agregacao anual de compras e vendas de jogadores dos clubes brasileiros no Transfermarkt (2018 a 2025).
+    columns:
+      - name: clube_id
+        description: Identificador padronizado do clube brasileiro.
+        data_tests:
+          - not_null
+      - name: ano
+        description: Ano civil das transferencias registradas (2018 a 2025).
+        data_tests:
+          - not_null
+      - name: gasto_contratacoes_eur
+        description: Soma em euros das taxas pagas em contratacoes pelo clube no ano.
+      - name: qtd_contratacoes_pagas
+        description: Quantidade de chegadas com taxa de transferencia maior que zero no ano.
+      - name: qtd_chegadas_total
+        description: Quantidade total de registros de chegada de jogadores ao clube no ano.
+      - name: valor_mercado_medio_chegadas_eur
+        description: Media do valor de mercado em euros dos jogadores que chegaram ao clube no ano.
+      - name: receita_vendas_eur
+        description: Soma em euros das taxas recebidas pelo clube com vendas de jogadores no ano.
+      - name: qtd_vendas_pagas
+        description: Quantidade de saidas com taxa de transferencia maior que zero no ano.
+      - name: qtd_saidas_total
+        description: Quantidade total de registros de saida de jogadores do clube no ano.
+      - name: saldo_transferencias_eur
+        description: Balanco financeiro no mercado de transferencias (receita de vendas menos gasto com contratacoes).
+      - name: tem_registro_chegadas_tm
+        description: Indica se o clube possui ao menos um registro de chegada no Transfermarkt naquele ano.
+
+  - name: fato_desempenho_gastos
+    description: Tabela fato principal da camada Ouro. Grao - Uma linha e um clube em uma edicao do Brasileirao (2018 a 2025).
+    columns:
+      - name: clube_id
+        description: Chave estrangeira apontando para dim_clube.clube_id.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_clube')
+                field: clube_id
+      - name: ano
+        description: Edicao do Campeonato Brasileiro (parte da chave primaria composta junto com clube_id).
+        data_tests:
+          - not_null
+      - name: posicao
+        description: Posicao final do clube na tabela (1 a 20).
+        data_tests:
+          - not_null
+      - name: zona_tabela
+        description: Faixa de classificacao na tabela (Campeao, G4, Meio ou Z4).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Campeao', 'G4', 'Meio', 'Z4']
+      - name: jogos
+        description: Quantidade de jogos disputados na temporada (38).
+        data_tests:
+          - not_null
+      - name: pontos
+        description: Pontuacao final do clube na temporada.
+        data_tests:
+          - not_null
+      - name: vitorias
+        description: Numero de vitorias na temporada.
+      - name: empates
+        description: Numero de empates na temporada.
+      - name: derrotas
+        description: Numero de derrotas na temporada.
+      - name: gols_pro
+        description: Total de gols marcados na temporada.
+      - name: gols_contra
+        description: Total de gols sofridos na temporada.
+      - name: saldo_gols
+        description: Saldo de gols na temporada.
+      - name: aproveitamento_pct
+        description: Aproveitamento percentual de pontos na temporada.
+      - name: gasto_contratacoes_eur
+        description: Total gasto em euros com contratacoes de jogadores no ano.
+        data_tests:
+          - not_null
+      - name: qtd_contratacoes_pagas
+        description: Quantidade de contratacoes com taxa paga no ano.
+      - name: qtd_chegadas_total
+        description: Total de chegadas registradas no ano.
+      - name: valor_mercado_medio_chegadas_eur
+        description: Media do valor de mercado em euros das chegadas do clube no ano.
+      - name: receita_vendas_eur
+        description: Total arrecadado em euros com vendas de jogadores no ano.
+        data_tests:
+          - not_null
+      - name: qtd_vendas_pagas
+        description: Quantidade de vendas com taxa paga no ano.
+      - name: qtd_saidas_total
+        description: Total de saidas registradas no ano.
+      - name: saldo_transferencias_eur
+        description: Saldo liquido de transferencias em euros (receita menos gasto).
+      - name: sem_registro_chegadas_tm
+        description: Flag booleana indicando se o clube ficou sem registro de chegadas no Transfermarkt naquele ano.
+      - name: custo_por_ponto_eur
+        description: Gasto em contratacoes dividido pela pontuacao final na tabela (euros por ponto).
+      - name: part_gasto_liga_pct
+        description: Participacao percentual do clube no gasto total da Serie A naquela temporada.
+      - name: ranking_gasto
+        description: Posicao do clube no ranking de maiores gastos da Serie A naquele ano (1 = maior gasto).
+
+  - name: vw_desempenho_completo
+    description: View achatada juntando fato_desempenho_gastos e dim_clube, pronta para consumo no dashboard.
+    columns:
+      - name: clube_id
+        description: Identificador padronizado do clube.
+        data_tests:
+          - not_null
+      - name: nome_clube
+        description: Nome de exibicao do clube.
+        data_tests:
+          - not_null
+      - name: ano
+        description: Edicao do Campeonato Brasileiro (2018 a 2025).
+        data_tests:
+          - not_null

@@ -194,8 +194,16 @@ def main():
     try:
         criar_esquemas(con)
         carregar_prata(con)
-        construir_ouro(con)
-        conferir(con)
+        # construir_ouro(con)  <- agora a construcao da camada Ouro e feita pelo dbt (ecox14/)
+        existe_ouro = um_valor(con, """
+            SELECT COUNT(*)
+            FROM information_schema.tables
+            WHERE table_schema = 'ouro' AND table_name = 'fato_desempenho_gastos'
+        """)
+        if existe_ouro:
+            conferir(con)
+        else:
+            log.info("Tabelas da Ouro ainda nao existem; serao criadas na etapa modelagem (dbt).")
     finally:
         con.close()
 

@@ -74,47 +74,55 @@ O aumento do valor gasto com contratações nos grandes clubes brasileiros garan
 * Um cruzamento direto por clube ou por (clube, ano) sem agregação prévia geraria uma relação muitos-para-muitos, multiplicando artificialmente o número de linhas e duplicando placares e valores de transferências.
 * Como resumir os jogos em pontuação e posição na tabela e somar os valores de transferências em gasto anual por clube já produz métricas analíticas prontas para responder à pergunta norteadora, decidiu-se manter as duas tabelas no seu grão original na camada Prata e realizar a agregação e a junção diretamente na camada Ouro (DuckDB e dbt).
 
+### Junção e quem não casou
+
+* A junção foi feita em ouro.fato_desempenho_gastos usando LEFT JOIN entre ouro.desempenho_anual (160 linhas, 20 clubes por ano de 2018 a 2025) e ouro.financas_anuais (247 linhas dos 31 clubes brasileiros no Transfermarkt).
+* Todos os 160 pares de clube e ano da Série A encontraram correspondência no Transfermarkt (0 sem par).
+* Sobraram 87 pares de clube e ano que existem só no Transfermarkt. Eles não entraram na tabela final porque são anos em que esses clubes estavam fora da Série A (como Cruzeiro em 2020 a 2022, Vasco em 2021 e 2022, Botafogo em 2021, Santos em 2024 e Mirassol de 2018 a 2024).
+* O restante da base de transferências são clubes estrangeiros ou de outras divisões, que não fazem parte do recorte do projeto.
+
 ## Pipeline e execução
 
-* Caminhos de pastas, padrões de arquivos e parâmetros (recorte de 2018 a 2025 e tetos de validação) ficam centralizados em src/config.py, calculados a partir de RAIZ para não depender de onde o comando é rodado. Nenhum segredo ou credencial entra nesse arquivo.
-* Os prints das etapas foram substituídos por logging, separando rotina (INFO), avisos (WARNING) e falhas (ERROR), com saída na tela e no arquivo pipeline.log (mantido no .gitignore).
-* O arquivo src/pipeline.py é o ponto de entrada único do projeto: declara a ordem das etapas em ETAPAS (ingestao, exploracao, transformacao, carga e modelagem, com a última ainda como None), registra o erro completo sem falhar em silêncio e permite retomar de uma etapa do meio sem refazer a ingestão.
-* Para rodar o pipeline inteiro: `python src/pipeline.py`
-* Para retomar a partir de uma etapa específica: `python src/pipeline.py carga`
+* Caminhos de pastas, padrões de arquivo e parâmetros (anos de 2018 a 2025 e limites de validação) foram colocados em src/config.py, sem nenhum dado sensível.
+* Os prints foram trocados por logging, gravando na tela e no arquivo pipeline.log.
+* O arquivo src/pipeline.py roda todas as etapas em ordem (ingestao, exploracao, transformacao, carga e modelagem), registra erro se alguma etapa falhar e permite começar de uma etapa específica sem rodar tudo de novo.
+* Rodar tudo: `python src/pipeline.py`
+* Rodar a partir de uma etapa: `python src/pipeline.py carga`
 
-## Modelagem e Camada Ouro (DuckDB)
+## Modelagem e Camada Ouro (DuckDB e dbt)
 
-* Os arquivos Parquet da camada Prata são carregados em dados/ouro/projeto.duckdb no esquema prata (prata.partidas com 3.040 linhas e grão de 1 partida; prata.transfers com 116.827 linhas e grão de 1 transferência).
-* A camada Ouro é construída no esquema ouro em esquema estrela, com as agregações separadas por fonte (src/ouro_brasileirao.py e src/ouro_transfers.py) e integradas em src/carga.py.
+* O script src/carga.py abre o banco dados/ouro/projeto.duckdb e carrega os Parquets da Prata para o esquema prata (prata.partidas com 3.040 linhas e prata.transfers com 116.827 linhas).
+* As tabelas da camada Ouro foram construídas primeiro em SQL pelo Python e depois migradas para o dbt na pasta ecox14/models/, rodando automaticamente na etapa modelagem (dbt run).
 
-### ouro.desempenho_anual (src/ouro_brasileirao.py)
-
-* Grão: 1 clube em 1 edição do Brasileirão (160 linhas, de 2018 a 2025).
-* Desdobra cada partida em visão de mandante e visitante (UNION ALL) e agrupa por (clube_id, ano) para calcular jogos, vitórias, empates, derrotas, pontos, gols marcados/sofridos, saldo e aproveitamento.
-* Ordena os 20 clubes de cada ano pelos critérios oficiais do campeonato para gerar posicao (1 a 20) e zona_tabela (Campeao, G4, Meio e Z4).
-
-### ouro.financas_anuais (src/ouro_transfers.py)
-
-* Grão: 1 clube brasileiro em 1 ano civil (247 linhas, de 2018 a 2025, incluindo anos fora da Série A).
-* Agrupa compras (to_club_name_padrao) e vendas (from_club_name_padrao) separadamente por (clube_id, ano), somando gastos e receitas e contando negociações pagas.
-* Une compras e vendas via FULL OUTER JOIN, preenche nulos com 0 e calcula saldo_transferencias_eur (receita menos gasto).
-
-### ouro.dim_clube (src/carga.py)
-
-* Grão: 1 clube da Série A no período (31 linhas).
-* Reúne os clubes de prata.partidas escolhendo a grafia original mais frequente como nome_clube e traz o transfermarkt_club_id de prata.transfers via LEFT JOIN.
-
-### ouro.fato_desempenho_gastos (src/carga.py)
-
-* Grão: Uma linha de fato_desempenho_gastos é um clube em uma edição do Brasileirão (160 linhas, chave composta clube_id e ano, ligada a dim_clube por clube_id).
-* Faz LEFT JOIN entre ouro.desempenho_anual e ouro.financas_anuais por (clube_id, ano), mantendo apenas os 160 pares da Série A e preenchendo eventuais ausentes financeiros com 0.
-* Calcula os indicadores cruzados custo_por_ponto_eur, part_gasto_liga_pct e ranking_gasto.
-
-### ouro.vw_desempenho_completo (src/carga.py)
+### ouro.desempenho_anual
 
 * Grão: 1 clube em 1 edição do Brasileirão (160 linhas).
-* View que junta ouro.fato_desempenho_gastos e ouro.dim_clube por clube_id para entrega direta dos indicadores junto ao nome do clube.
+* Junta os jogos como mandante e como visitante, soma pontos, vitórias, empates, derrotas, gols e saldo de cada time por ano, e calcula a posição final (1 a 20) e a zona na tabela (Campeao, G4, Meio e Z4).
 
-### Conferência de integridade
+### ouro.financas_anuais
 
-* Validados em src/carga.py: 0 pares (clube_id, ano) repetidos na fato, 0 fatos órfãos sem dim_clube, 0 clubes com jogos diferentes de 38 e 0 clubes/temporadas da Série A sem registro de chegadas no Transfermarkt.
+* Grão: 1 clube brasileiro em 1 ano (247 linhas, incluindo anos fora da Série A).
+* Soma quanto cada clube gastou comprando jogadores e quanto recebeu vendendo por ano, conta quantas negociações foram pagas e calcula o saldo (receita menos gasto).
+
+### ouro.dim_clube
+
+* Grão: 1 clube da Série A entre 2018 e 2025 (31 linhas).
+* Guarda o nome padronizado (clube_id), o nome de exibição do clube (nome_clube) e o ID dele no Transfermarkt.
+
+### ouro.fato_desempenho_gastos
+
+* Grão: uma linha representa 1 clube em 1 edição do Brasileirão (160 linhas, chave clube_id e ano, ligada à dim_clube por clube_id).
+* Junta desempenho_anual e financas_anuais com LEFT JOIN, troca nulos financeiros por 0 e calcula o custo por ponto, a porcentagem do gasto da liga naquele ano e o ranking de gastos.
+
+### ouro.vw_desempenho_completo
+
+* Grão: 1 clube em 1 edição do Brasileirão (160 linhas).
+* View que junta a fato com a dim_clube para já entregar os números junto com o nome bonito do clube.
+
+## Testes, documentação e entrega
+
+* Os testes e a descrição de cada tabela e coluna ficam em ecox14/models/schema.yml e em ecox14/tests/ (conferindo chave única, nulos, clubes sem cadastro na dimensão, pares repetidos na fato e se todos os times têm 38 jogos).
+* Os 24 testes rodam automaticamente na etapa modelagem do pipeline (dbt test). Se algum falhar, o pipeline para.
+* Para abrir a documentação e o grafo das tabelas no navegador: `cd ecox14 && dbt docs generate && dbt docs serve`
+* O painel final foi feito em Streamlit na pasta dashboard/ (fora de src/): dashboard/consultas.py lê o banco em modo somente leitura (read_only=True) e dashboard/painel.py monta os filtros, gráficos e tabelas sem SQL misturado.
+* Para abrir o painel: `streamlit run dashboard/painel.py`
